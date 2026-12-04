@@ -68,6 +68,16 @@ public final class T212Dtos {
             boolean stale) {
     }
 
+    /** One instrument held now with its next earnings report ({@code next} null when none is known yet). */
+    public record HoldingEarnings(String t212Ticker, String symbol, String name, String logoUrl, double value,
+            Dtos.EarningsEvent next) {
+    }
+
+    /** Items with a report first (soonest first), then those without one; each group by value, largest first. */
+    public record HoldingsEarnings(String accountCurrency, List<HoldingEarnings> items, Instant asOf,
+            boolean stale) {
+    }
+
     /**
      * The account value at one stored moment. {@code netDeposits} are deposits minus withdrawals up to then (null
      * when one could not be converted to the account currency); {@code profit} = value − netDeposits.

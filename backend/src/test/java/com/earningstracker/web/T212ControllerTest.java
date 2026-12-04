@@ -127,7 +127,8 @@ class T212ControllerTest {
     @Test
     void readEndpointsNeedAConnectionAndValidateParameters() {
         for (String uri : new String[] {"/api/t212/summary", "/api/t212/instruments", "/api/t212/trades",
-                "/api/t212/dividends", "/api/t212/transactions", "/api/t212/instruments/AAPL_US_EQ"}) {
+                "/api/t212/dividends", "/api/t212/transactions", "/api/t212/instruments/AAPL_US_EQ",
+                "/api/t212/holdings/earnings"}) {
             assertThat(get("bob", uri)).hasStatus(HttpStatus.CONFLICT).bodyJson().extractingPath("$.code")
                     .isEqualTo("T212_NOT_CONNECTED");
         }
@@ -138,6 +139,8 @@ class T212ControllerTest {
         assertThat(get("alice", "/api/t212/instruments?status=OPEN")).hasStatusOk();
         assertThat(get("alice", "/api/t212/trades?side=SELL&limit=10")).hasStatusOk();
         assertThat(get("alice", "/api/t212/transactions?type=deposit")).hasStatusOk();
+        assertThat(get("alice", "/api/t212/holdings/earnings")).hasStatusOk().bodyJson()
+                .isLenientlyEqualTo("{\"accountCurrency\":\"EUR\"}");
 
         for (String uri : new String[] {"/api/t212/summary?from=2026-09-30&to=2026-09-01",
                 "/api/t212/summary?tz=Mars/Olympus", "/api/t212/summary?from=2026-13-01",

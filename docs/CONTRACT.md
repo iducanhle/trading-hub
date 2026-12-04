@@ -246,6 +246,10 @@ type T212AllocationItem = {           // one instrument held now, inside and out
   t212Ticker: string; symbol: string | null; name: string; logoUrl: string | null;
   value: number; weightPct: number /* of total */; pnlPct: number | null /* unrealized profit/loss, % of cost */;
 };
+type T212HoldingEarnings = {          // a stock held now with its next earnings report
+  t212Ticker: string; symbol: string /* always mapped */; name: string; logoUrl: string | null;
+  value: number /* account currency */; next: EarningsEvent | null /* null = no upcoming date known */;
+};
 type T212Holding = { kind: "PIE"; pie: T212Pie; position: null } | { kind: "POSITION"; pie: null; position: T212HoldingPosition };
 type T212HistoryRange = "1D" | "1W" | "1M" | "3M" | "1Y" | "ALL";
 type T212HistoryPoint = { at: string; value: number; netDeposits: number | null /* deposits − withdrawals up to at */; profit: number | null /* value − netDeposits */ };
@@ -308,6 +312,7 @@ type T212GroupTrade = T212Trade & {
 | `GET /api/t212/summary?from=&to=&tz=` | `T212Summary` | |
 | `GET /api/t212/holdings` | `{ accountCurrency, items: T212Holding[] /* largest value first */, piesAvailable: boolean, asOf, stale }` | Open positions as Trading 212 lists them: each pie is one item |
 | `GET /api/t212/allocation` | `{ accountCurrency, total: number, items: T212AllocationItem[] /* largest value first */, asOf, stale }` | Open positions as shares of their value |
+| `GET /api/t212/holdings/earnings` | `{ accountCurrency, items: T212HoldingEarnings[], asOf, stale }` | Every open position mapped to a stock and worth more than 1,000 CZK (converted from the account currency at today's rate; kept when no rate is available), with its next earnings report: those with a date first (soonest first), then those without; each by value, largest first. Stored earnings only: a stock never loaded, or without a date and last loaded over a day ago, is loaded in the background (one at a time) and shows on a later request |
 | `GET /api/t212/allocation/day-changes` | `{ changes: Record<string /* t212Ticker */, number /* percent */>, asOf, stale }` | Today's price change of the largest open positions |
 | `GET /api/t212/history?range=1D\|1W\|1M\|3M\|1Y\|ALL&interval=5m\|15m\|30m\|1h\|4h\|1d\|close\|1w\|1mo\|6mo\|1y` | `{ range, interval, accountCurrency, points: T212HistoryPoint[] /* oldest first, last of each interval */, asOf, stale }` | Account value history; default `range=1M`. Each range offers every interval shorter than itself (ALL offers all); defaults: 1D `5m`, 1W and 1M `1h`, 3M `4h`, 1Y and ALL `1d`. `close` keeps one point per US session (offered like `1d`): its last at or before 16:00 New York, a moment after it (or on a weekend) counting toward the next weekday, so each point is the value at that close and the newest is the session in progress. `1w` starts on Monday; `1mo`, `6mo` and `1y` on the calendar month, half-year and year (Europe/Prague). Missing `interval` = the default; unknown range or an interval not offered → 400. Stored data only |
 | `GET /api/t212/instruments?from=&to=&tz=&status=OPEN\|CLOSED\|ALL` | `{ from, to, tz, accountCurrency, items: T212Instrument[], asOf, stale }` | Sorted by `totalPnl` desc |
@@ -469,3 +474,4 @@ Every endpoint acts on the caller's own account only; there is no way to address
 | 2026-11-03 | `todayPnl` / `todayPnlPct` are measured from the previous US close instead of Prague midnight; withdrawals count from when they left the cash (history `netDeposits`/`profit` and `todayPnl`). No field changes. |
 | 2026-11-10 | `GET /api/t212/history`: new `interval=close`, the value at each US close (16:00 New York), offered wherever `1d` is. Additive. |
 | 2026-11-10 | `todayPnl` / `todayPnlPct`: the current day is the Europe/Prague date (was New York's), so after Prague midnight today is measured from that evening's US close. No field changes. |
+| 2026-12-04 | Added `GET /api/t212/holdings/earnings` with `T212HoldingEarnings` (additive): next earnings of the held stocks in one request, instead of one `/stocks/{symbol}/earnings` per stock (those were rate limited). Positions worth 1,000 CZK or less are left out. |

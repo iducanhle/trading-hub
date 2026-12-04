@@ -6,6 +6,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import com.earningstracker.security.AuthenticatedUser;
+import com.earningstracker.service.HoldingsEarningsService;
 import com.earningstracker.t212.T212ConnectionService;
 import com.earningstracker.t212.T212GroupService;
 import com.earningstracker.t212.T212GroupStore;
@@ -53,10 +54,11 @@ public class T212Controller {
     private final T212SnapshotStore snapshots;
     private final T212GroupService groups;
     private final T212GroupStore groupStore;
+    private final HoldingsEarningsService holdingsEarnings;
 
     public T212Controller(T212ConnectionService connection, T212SyncService sync, T212LiveService live,
             T212PieService pies, T212PortfolioService portfolio, T212SnapshotStore snapshots,
-            T212GroupService groups, T212GroupStore groupStore) {
+            T212GroupService groups, T212GroupStore groupStore, HoldingsEarningsService holdingsEarnings) {
         this.connection = connection;
         this.sync = sync;
         this.live = live;
@@ -65,6 +67,7 @@ public class T212Controller {
         this.snapshots = snapshots;
         this.groups = groups;
         this.groupStore = groupStore;
+        this.holdingsEarnings = holdingsEarnings;
     }
 
     @GetMapping("/status")
@@ -120,6 +123,11 @@ public class T212Controller {
     @GetMapping("/holdings")
     public T212Dtos.HoldingList holdings(@AuthenticationPrincipal AuthenticatedUser user) {
         return portfolio.holdings(user.uid());
+    }
+
+    @GetMapping("/holdings/earnings")
+    public T212Dtos.HoldingsEarnings holdingsEarnings(@AuthenticationPrincipal AuthenticatedUser user) {
+        return holdingsEarnings.holdingsEarnings(user.uid());
     }
 
     /** {@code range}: 1D, 1W, 1M, 3M, 1Y or ALL; {@code interval}: one the range offers, default per range. */
