@@ -148,9 +148,14 @@ public class T212Controller {
         return portfolio.allocation(user.uid());
     }
 
+    /** {@code minValue}: only positions worth at least this many US dollars, all of them (no 24 limit). */
     @GetMapping("/allocation/day-changes")
-    public T212Dtos.DayChanges dayChanges(@AuthenticationPrincipal AuthenticatedUser user) {
-        return portfolio.dayChanges(user.uid());
+    public T212Dtos.DayChanges dayChanges(@AuthenticationPrincipal AuthenticatedUser user,
+            @RequestParam(required = false) Double minValue) {
+        if (minValue != null && (minValue.isNaN() || minValue.isInfinite() || minValue < 0)) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "minValue must be a number of 0 or more");
+        }
+        return portfolio.dayChanges(user.uid(), minValue);
     }
 
     @GetMapping("/instruments/{t212Ticker}")

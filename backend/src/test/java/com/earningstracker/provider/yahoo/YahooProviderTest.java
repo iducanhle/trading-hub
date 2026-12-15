@@ -153,6 +153,42 @@ class YahooProviderTest {
     }
 
     @Test
+    void quoteOfADeadLondonLineFallsBackToTheInternationalOrderBook() {
+        routes.on("/q1/v8/finance/chart/SMSN.L", body(200, chartMeta(1179.5, 1179.5, "USD", 1658415439)))
+                .on("/q1/v8/finance/chart/SMSN.IL", body(200, chartMeta(3216, 3416, "USD", 1790330000)));
+
+        Quote quote = provider.quote("SMSN.L");
+
+        assertThat(quote.symbol()).isEqualTo("SMSN.L");
+        assertThat(quote.price()).isEqualTo(3216);
+        assertThat(quote.changePercent()).isCloseTo(-5.85, within(0.01));
+        assertThat(quote.asOf()).isEqualTo(Instant.ofEpochSecond(1790330000));
+    }
+
+    @Test
+    void quoteOfADeadLondonLineWithoutAnInternationalOneStaysAsItIs() {
+        routes.on("/q1/v8/finance/chart/DEAD.L", body(200, chartMeta(120, 120, "GBP", 1658415439)));
+
+        Quote quote = provider.quote("DEAD.L");
+
+        assertThat(quote.price()).isEqualTo(120);
+        assertThat(quote.asOf()).isEqualTo(Instant.ofEpochSecond(1658415439));
+    }
+
+    @Test
+    void quoteOfALiveLondonLineDoesNotAskForTheInternationalOne() {
+        provider.quote("AZN.L");
+
+        assertThat(routes.requests("/q1/v8/finance/chart/AZN.IL")).isEmpty();
+    }
+
+    private static String chartMeta(double price, double previousClose, String currency, long time) {
+        return """
+                {"chart":{"result":[{"meta":{"regularMarketPrice":%s,"chartPreviousClose":%s,"currency":"%s",\
+                "regularMarketTime":%d}}]}}""".formatted(price, previousClose, currency, time);
+    }
+
+    @Test
     void dailyBarsUseExchangeDatesSkipIncompleteRowsAndNormalizePence() {
         List<PriceBar> azn = provider.dailyBars("AZN.L", LocalDate.of(2026, 9, 1));
         assertThat(azn).extracting(PriceBar::date).containsExactly(LocalDate.of(2026, 9, 23),

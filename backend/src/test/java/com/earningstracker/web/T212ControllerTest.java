@@ -145,7 +145,9 @@ class T212ControllerTest {
         for (String uri : new String[] {"/api/t212/summary?from=2026-09-30&to=2026-09-01",
                 "/api/t212/summary?tz=Mars/Olympus", "/api/t212/summary?from=2026-13-01",
                 "/api/t212/instruments?status=SOLD", "/api/t212/trades?limit=0", "/api/t212/trades?limit=101",
-                "/api/t212/trades?side=HOLD", "/api/t212/trades?cursor=@@@", "/api/t212/dividends?ticker=a%20b"}) {
+                "/api/t212/trades?side=HOLD", "/api/t212/trades?cursor=@@@", "/api/t212/dividends?ticker=a%20b",
+                "/api/t212/allocation/day-changes?minValue=-1", "/api/t212/allocation/day-changes?minValue=NaN",
+                "/api/t212/allocation/day-changes?minValue=abc"}) {
             assertThat(get("alice", uri)).hasStatus(HttpStatus.BAD_REQUEST);
         }
         assertThat(get("alice", "/api/t212/instruments/TSLA_US_EQ")).hasStatus(HttpStatus.NOT_FOUND);

@@ -153,8 +153,37 @@ public class YahooProvider implements SymbolSearchProvider, QuoteProvider, Profi
         return matches;
     }
 
+    /** A quote last traded longer ago than this is a dead line, not a quiet one (weekends and holidays included). */
+    static final Duration STALE_QUOTE = Duration.ofDays(7);
+
+    /**
+     * The latest quote. Some London lines are dead on Yahoo while the stock trades on the LSE's international order
+     * book under {@code .IL} (Samsung's GDR: {@code SMSN.L} stopped in 2022, {@code SMSN.IL} is live), so a stale
+     * {@code .L} quote is replaced by a fresh {@code .IL} one, still under the symbol asked for.
+     */
     @Override
     public Quote quote(String symbol) {
+        Quote quote = chartQuote(symbol);
+        if (!symbol.endsWith(".L") || !isStale(quote)) {
+            return quote;
+        }
+        try {
+            Quote iob = chartQuote(symbol.substring(0, symbol.length() - 2) + ".IL");
+            if (!isStale(iob)) {
+                return new Quote(symbol, iob.price(), iob.change(), iob.changePercent(), iob.previousClose(),
+                        iob.currency(), iob.asOf(), iob.volume());
+            }
+        } catch (ProviderException e) {
+            // no international line: keep the London quote
+        }
+        return quote;
+    }
+
+    private boolean isStale(Quote quote) {
+        return quote.asOf().isBefore(clock.instant().minus(STALE_QUOTE));
+    }
+
+    private Quote chartQuote(String symbol) {
         JsonNode meta = chart(symbol, "range=1d").path("meta");
         Double price = Json.number(meta.path("regularMarketPrice"));
         Long time = Json.longNumber(meta.path("regularMarketTime"));

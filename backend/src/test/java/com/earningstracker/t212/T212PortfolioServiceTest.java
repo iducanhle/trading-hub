@@ -252,6 +252,41 @@ class T212PortfolioServiceTest {
     }
 
     @Test
+    void dayChangesWithAMinimumValueKeepPositionsWorthThatManyDollars() {
+        // AAPL is worth 1,564 EUR = 1,720.40 USD.
+        assertThat(portfolio.dayChanges(UID, 1720.0).changes()).containsOnlyKeys("AAPL_US_EQ");
+        assertThat(portfolio.dayChanges(UID, 1721.0).changes()).isEmpty();
+    }
+
+    @Test
+    void dayChangesWithAMinimumValueHaveNoLimitOf24() {
+        StringBuilder positions = new StringBuilder("[");
+        for (char c = 'A'; c <= 'Z'; c++) {
+            positions.append(c == 'A' ? "" : ",").append("""
+                    {"instrument":{"ticker":"Q%s_US_EQ","name":"Q%s","currency":"USD"},"quantity":1,\
+                    "averagePricePaid":10,"currentPrice":10,"walletImpact":{"currency":"EUR","currentValue":%d,\
+                    "totalCost":10,"unrealizedProfitLoss":0}}""".formatted(c, c, 100 + c));
+        }
+        routes.on("/api/v0/equity/positions", body(200, positions.append("]").toString()));
+        given(quotes.quote(org.mockito.ArgumentMatchers.startsWith("Q"))).willAnswer(call -> new Cached<>(
+                Quote.of(call.getArgument(0), 11.0, 10.0, "USD", clock.instant()), clock.instant(), false));
+
+        assertThat(portfolio.dayChanges(UID).changes()).hasSize(24);
+        assertThat(portfolio.dayChanges(UID, 5.0).changes()).hasSize(26);
+        // QA_US_EQ is the smallest: 165 EUR = 181.50 USD.
+        assertThat(portfolio.dayChanges(UID, 182.0).changes()).hasSize(25).doesNotContainKey("QA_US_EQ");
+    }
+
+    @Test
+    void dayChangesLeaveOutAStaleQuote() {
+        Instant lastTrade = clock.instant().minus(java.time.Duration.ofDays(30));
+        given(quotes.quote("AAPL")).willReturn(new Cached<>(Quote.of("AAPL", 172.0, 172.0, "USD", lastTrade),
+                clock.instant(), false));
+
+        assertThat(portfolio.dayChanges(UID).changes()).isEmpty();
+    }
+
+    @Test
     void dayChangesLeaveOutAFailedQuote() {
         given(quotes.quote("AAPL")).willThrow(new IllegalStateException("down"));
 

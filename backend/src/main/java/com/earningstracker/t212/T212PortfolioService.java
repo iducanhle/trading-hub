@@ -26,6 +26,7 @@ import java.util.stream.Stream;
 
 import com.earningstracker.fx.FxService;
 import com.earningstracker.market.Logos;
+import com.earningstracker.market.Quote;
 import com.earningstracker.service.ProfileService;
 import com.earningstracker.service.QuoteService;
 import com.earningstracker.t212.T212PortfolioEngine.FillResult;
@@ -530,9 +531,21 @@ public class T212PortfolioService {
      * not cached (Finnhub allows about one call a second), which is why it is separate from {@link #allocation}.
      */
     public T212Dtos.DayChanges dayChanges(String uid) {
+        return dayChanges(uid, null);
+    }
+
+    /**
+     * As {@link #dayChanges(String)}, but with {@code minValueUsd} every open position worth at least that many US
+     * dollars instead of the largest {@link #QUOTED_POSITIONS}. A position is kept when its value cannot be converted
+     * to dollars (no rate for the account currency).
+     */
+    public T212Dtos.DayChanges dayChanges(String uid, Double minValueUsd) {
         Context ctx = context(uid, true);
+        List<T212Live.Position> positions = minValueUsd == null
+                ? held(ctx).stream().limit(QUOTED_POSITIONS).toList()
+                : held(ctx).stream().filter(p -> worthAtLeast(p, ctx.currency(), minValueUsd)).toList();
         Map<String, String> symbols = new java.util.LinkedHashMap<>();
-        for (T212Live.Position position : held(ctx).stream().limit(QUOTED_POSITIONS).toList()) {
+        for (T212Live.Position position : positions) {
             String symbol = info(ctx, position.ticker()).symbol();
             if (symbol != null) {
                 symbols.put(position.ticker(), symbol);
@@ -549,6 +562,12 @@ public class T212PortfolioService {
         return new T212Dtos.DayChanges(changes, ctx.asOf(), ctx.stale());
     }
 
+    /** Whether the position's value (in the account currency) is at least {@code minUsd} US dollars. */
+    private boolean worthAtLeast(T212Live.Position position, String accountCurrency, double minUsd) {
+        Double usd = fx.toUsd(position.value(), accountCurrency);
+        return usd == null || usd >= minUsd;
+    }
+
     /** Live positions with a value, largest first. */
     private static List<T212Live.Position> held(Context ctx) {
         Map<String, T212Live.Position> live = ctx.positions() == null ? Map.of() : ctx.positions();
@@ -556,14 +575,22 @@ public class T212PortfolioService {
                 .sorted(Comparator.comparingDouble(T212Live.Position::value).reversed()).toList();
     }
 
-    /** Today's price change in percent by symbol, quotes fetched in parallel; a failed quote is left out. */
+    /**
+     * Today's price change in percent by symbol, quotes fetched in parallel. A failed quote is left out, and so is a
+     * stale one (last traded more than a week ago): its 0 % would be made up.
+     */
     private Map<String, Double> quoteChanges(List<String> symbols) {
         Map<String, Double> changes = new java.util.concurrent.ConcurrentHashMap<>();
+        Instant staleBefore = clock.instant().minus(java.time.Duration.ofDays(7));
         try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
             for (String symbol : symbols) {
                 executor.submit(() -> {
                     try {
-                        changes.put(symbol, round(quotes.quote(symbol).value().changePercent()));
+                        Quote quote = quotes.quote(symbol).value();
+                        if (quote.asOf().isBefore(staleBefore)) {
+                            return;
+                        }
+                        changes.put(symbol, round(quote.changePercent()));
                     } catch (RuntimeException e) {
                         // no change for this one
                     }
