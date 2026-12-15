@@ -338,7 +338,9 @@ users/{uid}
     notificationEmail: string | null,             // null = use auth email
     language?: "en" | "cs" | null,                // optional; null/missing = not chosen (device language)
     termHints?: boolean,                          // optional; show the ⓘ term explanations, default true
-    roundNumbers?: boolean                        // optional; display amounts without decimals, default false
+    roundNumbers?: boolean,                       // optional; display amounts without decimals, default false
+    allocationMode?: "today" | "total",           // optional; asset allocation treemap view, default "today"
+    allocationUnit?: "pct" | "amount"             // optional; its change in percent or money, default "pct"
   }
 users/{uid}/follows/{symbol}   { symbol, name, exchange, region, logoUrl, followedAt: timestamp }
 users/{uid}/notes/{symbol}     { symbol, text, updatedAt: timestamp }
@@ -476,3 +478,4 @@ Every endpoint acts on the caller's own account only; there is no way to address
 | 2026-11-10 | `todayPnl` / `todayPnlPct`: the current day is the Europe/Prague date (was New York's), so after Prague midnight today is measured from that evening's US close. No field changes. |
 | 2026-12-04 | Added `GET /api/t212/holdings/earnings` with `T212HoldingEarnings` (additive): next earnings of the held stocks in one request, instead of one `/stocks/{symbol}/earnings` per stock (those were rate limited). Positions worth 1,000 CZK or less are left out. |
 | 2026-12-15 | `GET /api/t212/allocation/day-changes`: optional `minValue` (US dollars) quotes every position worth at least that much instead of the 24 largest; quotes older than 7 days are left out. Additive. |
+| 2026-12-15 | Firestore `users/{uid}.settings.allocationMode?: "today" \| "total"` and `allocationUnit?: "pct" \| "amount"` (the asset allocation treemap's switches, synced across devices; frontend only). Additive. |
